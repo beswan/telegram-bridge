@@ -1,0 +1,15 @@
+[Unit]
+Description=Telegram Bridge Bot (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/home/user/.local/bin/telegram-bridge run --bot-dir /home/user/workspace/telegram-bot/%i
+Restart=on-failure
+RestartSec=5
+Environment=HOME=/home/user
+Environment=PATH=/home/user/.local/bin:/home/user/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=default.target
