@@ -14,13 +14,13 @@ Agent- and model-independent Telegram bridge daemon using Python 3.14 stdlib onl
   - `command`: Generic config-driven CLI adapter (`invoke_argv`, `models_argv` / `static_models`, `reset_argv`)
   - Custom Python plugin via `module.path:ClassName` subclassing `AgentAdapter`
 - **One pinned agent per bot, dynamic model selection within that agent:**
-  - Each bot directory `/home/user/workspace/telegram-bot/<bot_id>/bot.toml` binds that bot to one `[agent].name`.
+  - Each bot directory `~/workspace/telegram-bot/<bot_id>/bot.toml` binds that bot to one `[agent].name`.
   - In Telegram chat, `/models` (or `/model`) lists available models from that agent, and `/model <id|index>` switches among them. Cross-agent or disallowed models are rejected.
 
 ## Bot Directory Layout
 
 ```text
-/home/user/workspace/telegram-bot/
+~/workspace/telegram-bot/
 ├── main/
 │   └── bot.toml
 ├── <second_bot>/
@@ -35,9 +35,9 @@ Agent- and model-independent Telegram bridge daemon using Python 3.14 stdlib onl
 [bot]
 id = "main"
 name = "Main Assistant"
-token_file = "/home/user/.config/telegram-bridge/tokens/main"
-workdir = "/home/user/workspace"
-state_dir = "/home/user/.local/state/telegram-bridge/main"
+token_file = "~/.config/telegram-bridge/tokens/main"
+workdir = "~/workspace"
+state_dir = "~/.local/state/telegram-bridge/main"
 timeout_seconds = 1800
 poll_seconds = 50
 

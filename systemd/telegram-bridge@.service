@@ -5,11 +5,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/home/user/.local/bin/telegram-bridge run --bot-dir /home/user/workspace/telegram-bot/%i
+ExecStart=%h/.local/bin/telegram-bridge run --bot-dir %h/workspace/telegram-bot/%i
 Restart=on-failure
 RestartSec=5
-Environment=HOME=/home/user
-Environment=PATH=/home/user/.local/bin:/home/user/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+Environment=HOME=%h
+Environment=PATH=%h/.local/bin:%h/.opencode/bin:/usr/local/bin:/usr/bin:/bin
 
 [Install]
 WantedBy=default.target

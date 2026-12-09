@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 
-DEFAULT_BOTS_ROOT="/home/user/workspace/telegram-bot"
+DEFAULT_BOTS_ROOT="${HOME}/workspace/telegram-bot"
 SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 REPO_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
 BRIDGE_BIN="${TELEGRAM_BRIDGE_BIN:-$REPO_ROOT/telegram-bridge}"
@@ -24,7 +24,7 @@ Arguments:
   BOT_ID              Bot ID under bots root (if omitted, prompts interactively)
 
 Options:
-  --bots-root PATH    Root directory of bot folders (default: /home/user/workspace/telegram-bot)
+  --bots-root PATH    Root directory of bot folders (default: $HOME/workspace/telegram-bot)
   --no-restart        Update and validate token only; skip systemd restart
   --from-stdin        Read token from stdin without TTY prompt (for scripted tests)
   -h, --help          Show this help message and exit

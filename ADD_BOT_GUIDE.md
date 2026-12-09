@@ -1,6 +1,6 @@
 # 타 에이전트용 Telegram 봇 추가 운영 가이드 (`telegram-bridge v0.4.0`)
 
-이 문서는 Antigravity, OpenCode, Claude, Codex 등 **다른 AI 에이전트가 `/home/user/workspace/telegram-bot/` 아래에 새로운 텔레그램 봇을 안전하게 추가·검증·기동**하기 위한 표준 런북입니다.
+이 문서는 Antigravity, OpenCode, Claude, Codex 등 **다른 AI 에이전트가 `~/workspace/telegram-bot/` 아래에 새로운 텔레그램 봇을 안전하게 추가·검증·기동**하기 위한 표준 런북입니다.
 
 ---
 
@@ -10,13 +10,13 @@
 
 | 구성 요소 | 경로 | 역할 |
 | :--- | :--- | :--- |
-| 브리지 코드베이스 | `/home/user/workspace/telegram-bridge` | 에이전트 독립 브리지 코어·어댑터·CLI |
-| CLI 진입점 | `/home/user/.local/bin/telegram-bridge` | 봇 생성(`init-bot`), 검증(`validate`), 목록(`list-bots`), 실행(`run`) |
-| 개별 봇 설정 루트 | `/home/user/workspace/telegram-bot/<bot_id>/bot.toml` | 봇별 토큰 경로·작업 디렉터리·고정 에이전트·모델 선언 |
-| 설정 템플릿 | `/home/user/workspace/telegram-bot/_template/bot.toml.example` | `agy` / `opencode` `bot.toml` 작성 참고용 예제 |
-| 토큰 저장 디렉터리 | `/home/user/.config/telegram-bridge/tokens/<bot_id>` | BotFather 토큰 파일 (`chmod 700` 디렉터리, `chmod 600` 파일) |
-| 봇 런타임 상태 | `/home/user/.local/state/telegram-bridge/<bot_id>/` | `owner_chat_id`, `offset`, `model`, `meta.json`, `adapter_state.json` |
-| systemd 템플릿 유닛 | `/home/user/.config/systemd/user/telegram-bridge@.service` | `telegram-bridge@<bot_id>.service`로 1봇 1프로세스 격리 기동 |
+| 브리지 코드베이스 | `~/workspace/telegram-bridge` | 에이전트 독립 브리지 코어·어댑터·CLI |
+| CLI 진입점 | `~/.local/bin/telegram-bridge` | 봇 생성(`init-bot`), 검증(`validate`), 목록(`list-bots`), 실행(`run`) |
+| 개별 봇 설정 루트 | `~/workspace/telegram-bot/<bot_id>/bot.toml` | 봇별 토큰 경로·작업 디렉터리·고정 에이전트·모델 선언 |
+| 설정 템플릿 | `~/workspace/telegram-bot/_template/bot.toml.example` | `agy` / `opencode` `bot.toml` 작성 참고용 예제 |
+| 토큰 저장 디렉터리 | `~/.config/telegram-bridge/tokens/<bot_id>` | BotFather 토큰 파일 (`chmod 700` 디렉터리, `chmod 600` 파일) |
+| 봇 런타임 상태 | `~/.local/state/telegram-bridge/<bot_id>/` | `owner_chat_id`, `offset`, `model`, `meta.json`, `adapter_state.json` |
+| systemd 템플릿 유닛 | `~/.config/systemd/user/telegram-bridge@.service` | `telegram-bridge@<bot_id>.service`로 1봇 1프로세스 격리 기동 |
 
 ---
 
@@ -32,8 +32,8 @@
 3. **1 봇 = 1 에이전트 고정 (모델만 채팅 선택)**:
    - `[agent].name`은 봇 생성 시 `bot.toml`에 1개로 고정됩니다. 채팅의 `/agent` 명령은 거부됩니다.
    - 채팅 사용자는 `/models` 또는 `/model <모델ID 또는 번호>`로 **해당 봇에 지정된 에이전트가 제공하는 모델**(`allowed_models` 지정 시 그 부분집합) 중에서만 전환할 수 있습니다.
-4. **기존 자원 및 아침 브리핑 호환 보호**:
-   - `/home/user/workspace/telegram-bot/main/` 및 실행 중인 `telegram-bridge@main.service`를 임의로 수정·중지하지 마세요.
+4. **기존 봇 자원 보호**:
+   - 이미 운영 중인 봇 디렉터리(예: `~/workspace/telegram-bot/main/`)와 실행 중인 `telegram-bridge@<existing_bot>.service`를 임의로 수정·중지하지 마세요.
 5. **`bot_id` 네이밍 규칙**:
    - 정규식 `[A-Za-z0-9_-]{1,32}`를 만족해야 하며, **`discover_bots()`는 `.` 또는 `_`로 시작하는 디렉터리를 무시**하므로 반드시 영문자·숫자로 시작하세요(예: `work`, `coding-sub`, `research1`).
 
@@ -50,7 +50,7 @@
   2. BotFather 봇 토큰: 봇 전용 신규 토큰 (파일 저장용)
   3. `[agent].name`: 사용할 단일 에이전트 (`agy`, `opencode`, `command`, 또는 `module.path:ClassName`)
   4. `[agent].default_model`: 해당 에이전트가 실제로 제공하는 기본 모델 ID
-  5. `workdir`: 에이전트가 명령·파일 작업을 수행할 절대 경로 (미지정 시 `/home/user/workspace/telegram-bot/<bot_id>`)
+  5. `workdir`: 에이전트가 명령·파일 작업을 수행할 절대 경로 (미지정 시 `~/workspace/telegram-bot/<bot_id>`)
 * **선택(2개)**:
   6. `name`: 봇 표시 이름 (미지정 시 `bot_id`)
   7. `allowed_models`: 채팅에서 선택을 허용할 모델 ID 화이트리스트 (비우면 에이전트의 전체 모델 허용)
@@ -83,9 +83,9 @@
 ### Step 1. 기존 봇 목록 및 ID 충돌 확인
 
 ```bash
-/home/user/.local/bin/telegram-bridge list-bots
-test ! -e /home/user/workspace/telegram-bot/<bot_id>
-test ! -e /home/user/.config/telegram-bridge/tokens/<bot_id>
+~/.local/bin/telegram-bridge list-bots
+test ! -e ~/workspace/telegram-bot/<bot_id>
+test ! -e ~/.config/telegram-bridge/tokens/<bot_id>
 ```
 
 * 이미 같은 `<bot_id>` 디렉터리나 토큰 파일이 존재하면 덮어쓰지 말고 사용자에게 확인하세요.
@@ -93,14 +93,14 @@ test ! -e /home/user/.config/telegram-bridge/tokens/<bot_id>
 ### Step 2. `init-bot`으로 `bot.toml` 생성
 
 ```bash
-/home/user/.local/bin/telegram-bridge init-bot <bot_id> \
+~/.local/bin/telegram-bridge init-bot <bot_id> \
   --agent <agent_name> \
   --model <default_model> \
   --workdir <workdir_path> \
   --name "<Display Name>"
 ```
 
-* 생성 위치: `/home/user/workspace/telegram-bot/<bot_id>/bot.toml` (권한 `0600`)
+* 생성 위치: `~/workspace/telegram-bot/<bot_id>/bot.toml` (권한 `0600`)
 * 작업 디렉터리(`<workdir_path>`)가 아직 없다면 미리 생성(`mkdir -p <workdir_path>`)하세요.
 * 에이전트별 추가 옵션(`[agent.options]`)이나 `allowed_models` 제한이 필요하면 생성된 `bot.toml`을 편집합니다 (5장 레시피 참고).
 
@@ -115,16 +115,16 @@ telegram-set-token          # 또는: telegram-set-token <bot_id>
 에이전트가 전달받은 토큰 파일을 직접 배치할 때는 원문이 명령 이력/로그에 노출되지 않도록 저장하고 해시로 중복 여부만 검사하세요:
 
 ```bash
-mkdir -p /home/user/.config/telegram-bridge/tokens
-chmod 700 /home/user/.config/telegram-bridge /home/user/.config/telegram-bridge/tokens
+mkdir -p ~/.config/telegram-bridge/tokens
+chmod 700 ~/.config/telegram-bridge ~/.config/telegram-bridge/tokens
 
-# 사용자가 전달한 토큰을 /home/user/.config/telegram-bridge/tokens/<bot_id> 에 저장 후:
-chmod 600 /home/user/.config/telegram-bridge/tokens/<bot_id>
+# 사용자가 전달한 토큰을 ~/.config/telegram-bridge/tokens/<bot_id> 에 저장 후:
+chmod 600 ~/.config/telegram-bridge/tokens/<bot_id>
 
 # 존재 여부·권한·비어 있지 않음 확인 (원문 출력 금지)
-stat -c "%a %s" /home/user/.config/telegram-bridge/tokens/<bot_id>
+stat -c "%a %s" ~/.config/telegram-bridge/tokens/<bot_id>
 # 기존 토큰들과 해시 중복 확인 (동일 해시가 있으면 409 Conflict 위험 — 즉시 중단)
-sha256sum /home/user/.config/telegram-bridge/tokens/*
+sha256sum ~/.config/telegram-bridge/tokens/*
 ```
 
 ### Step 4. 필수 사전 검증 게이트 (서비스 기동 전 실행)
@@ -132,8 +132,8 @@ sha256sum /home/user/.config/telegram-bridge/tokens/*
 서비스를 켜기 전에 설정·권한·에이전트 헬스·기본 모델 존재 여부·Telegram `getMe`를 모두 검증합니다. (`validate`는 `getMe`만 호출하므로 기존 봇 폴링과 충돌하지 않습니다.)
 
 ```bash
-/home/user/.local/bin/telegram-bridge validate <bot_id> --check-telegram
-/home/user/.local/bin/telegram-bridge list-models <bot_id>
+~/.local/bin/telegram-bridge validate <bot_id> --check-telegram
+~/.local/bin/telegram-bridge list-models <bot_id>
 ```
 
 * `Telegram account: @...`, `Available models: N`이 출력되고 종료 코드가 `0`이어야 다음 단계로 넘어갑니다.
@@ -143,10 +143,10 @@ sha256sum /home/user/.config/telegram-bridge/tokens/*
 
 ```bash
 # 템플릿 유닛 설치 여부 확인
-test -f /home/user/.config/systemd/user/telegram-bridge@.service
+test -f ~/.config/systemd/user/telegram-bridge@.service
 
 # (만약 없다면 프로젝트에서 복사 후 reload)
-# cp /home/user/workspace/telegram-bridge/systemd/telegram-bridge@.service /home/user/.config/systemd/user/telegram-bridge@.service
+# cp ~/workspace/telegram-bridge/systemd/telegram-bridge@.service ~/.config/systemd/user/telegram-bridge@.service
 # systemctl --user daemon-reload
 
 # 독립 프로세스로 등록 및 기동
@@ -170,7 +170,7 @@ ps aux | grep "telegram-bridge" | grep -v grep
 
 ## 5. 에이전트별 `bot.toml` 레시피 & 옵션 레퍼런스
 
-전체 스키마는 `/home/user/workspace/telegram-bot/_template/bot.toml.example`에서도 확인할 수 있습니다.
+전체 스키마는 `~/workspace/telegram-bot/_template/bot.toml.example`에서도 확인할 수 있습니다.
 
 ### A. `agy` 어댑터
 
@@ -178,9 +178,9 @@ ps aux | grep "telegram-bridge" | grep -v grep
 [bot]
 id = "work"
 name = "Work Assistant"
-token_file = "/home/user/.config/telegram-bridge/tokens/work"
-workdir = "/home/user/workspace/some-project"
-state_dir = "/home/user/.local/state/telegram-bridge/work"
+token_file = "~/.config/telegram-bridge/tokens/work"
+workdir = "~/workspace/some-project"
+state_dir = "~/.local/state/telegram-bridge/work"
 timeout_seconds = 1800
 poll_seconds = 50
 
@@ -205,9 +205,9 @@ dangerously_skip_permissions = true
 [bot]
 id = "coding-oc"
 name = "OpenCode Worker Bot"
-token_file = "/home/user/.config/telegram-bridge/tokens/coding-oc"
-workdir = "/home/user/workspace/some-project"
-state_dir = "/home/user/.local/state/telegram-bridge/coding-oc"
+token_file = "~/.config/telegram-bridge/tokens/coding-oc"
+workdir = "~/workspace/some-project"
+state_dir = "~/.local/state/telegram-bridge/coding-oc"
 timeout_seconds = 1800
 poll_seconds = 50
 
@@ -236,9 +236,9 @@ allowed_providers = ["zai-coding-plan", "alibaba-token-plan"]
 [bot]
 id = "custom-cli"
 name = "Custom CLI Bot"
-token_file = "/home/user/.config/telegram-bridge/tokens/custom-cli"
-workdir = "/home/user/workspace/some-project"
-state_dir = "/home/user/.local/state/telegram-bridge/custom-cli"
+token_file = "~/.config/telegram-bridge/tokens/custom-cli"
+workdir = "~/workspace/some-project"
+state_dir = "~/.local/state/telegram-bridge/custom-cli"
 timeout_seconds = 1800
 poll_seconds = 50
 
@@ -302,7 +302,7 @@ protect_sibling_tokens = true    # 같은 토큰 디렉터리의 다른 봇 토�
 | :--- | :--- | :--- |
 | `ERROR: default_model '...' is not available from agent '...'` | `default_model`이 해당 에이전트의 `list_models()` 결과에 없음 (또는 `allowed_models`에 누락) | `agy models` / `opencode models`로 정확한 ID를 확인해 `bot.toml` 수정 |
 | `409 Conflict: terminated by other getUpdates` | 같은 토큰으로 2개 이상 프로세스 실행 | `ps aux` 및 `systemctl --user list-units 'telegram-bridge@*'`로 중복 확인 후 봇별 토큰 분리 |
-| `WARNING: Token file permissions ... wider than 0o600` | 토큰 파일 권한이 과도함 | `chmod 600 /home/user/.config/telegram-bridge/tokens/<bot_id>` |
+| `WARNING: Token file permissions ... wider than 0o600` | 토큰 파일 권한이 과도함 | `chmod 600 ~/.config/telegram-bridge/tokens/<bot_id>` |
 | `list-bots`에 새 봇이 안 보임 | 디렉터리명이 `_`나 `.`로 시작하거나 `bot.toml` 파일명이 틀림 | 디렉터리명을 영숫자로 시작하게 바꾸고 파일명 `bot.toml` 확인 |
 | `bot.toml`에서 `[agent].name`을 바꿨는데 이전 모델/세션 걱정 | — | `BotStateStore.reconcile_agent()`가 `meta.json`의 이전 에이전트 불일치를 감지해 재기동 시 자동으로 `adapter_state.json`과 `model`을 초기화함 |
 
@@ -310,13 +310,13 @@ protect_sibling_tokens = true    # 같은 토큰 디렉터리의 다른 봇 토�
 
 ```bash
 # 설정 수정 후 검증 + 재시작
-/home/user/.local/bin/telegram-bridge validate <bot_id> --check-telegram
+~/.local/bin/telegram-bridge validate <bot_id> --check-telegram
 systemctl --user restart telegram-bridge@<bot_id>.service
 
 systemctl --user disable --now telegram-bridge@<bot_id>.service
-rm -rf /home/user/workspace/telegram-bot/<bot_id>
-rm -rf /home/user/.local/state/telegram-bridge/<bot_id>
-rm -f  /home/user/.config/telegram-bridge/tokens/<bot_id>
+rm -rf ~/workspace/telegram-bot/<bot_id>
+rm -rf ~/.local/state/telegram-bridge/<bot_id>
+rm -f  ~/.config/telegram-bridge/tokens/<bot_id>
 ```
 
 ---
@@ -325,7 +325,7 @@ rm -f  /home/user/.config/telegram-bridge/tokens/<bot_id>
 
 봇 추가를 마친 에이전트는 사용자에게 최소 아래 항목만 간결히 보고하세요 (**토큰·`owner_chat_id` 절대 미포함**):
 
-1. **생성된 설정 경로**: `/home/user/workspace/telegram-bot/<bot_id>/bot.toml`
+1. **생성된 설정 경로**: `~/workspace/telegram-bot/<bot_id>/bot.toml`
 2. **바인딩 정보**: `[agent].name`, `default_model`, `workdir`
 3. **`validate --check-telegram` 결과**: 확인된 텔레그램 계정(`@username`) 및 `Available models` 개수
 4. **서비스 상태**: `telegram-bridge@<bot_id>.service` `active`/`enabled` 여부 및 독립 PID
