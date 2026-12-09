@@ -199,6 +199,95 @@ class SetTokenScriptTests(unittest.TestCase):
             self.assertNotIn(shared_secret, proc.stdout)
             self.assertNotIn(shared_secret, proc.stderr)
 
+    def test_omitted_bot_id_prompts_for_bot_name_first_then_token(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tokens_dir = root / "tokens"
+            tokens_dir.mkdir()
+            main_token = tokens_dir / "main"
+            work_token = tokens_dir / "work"
+            main_secret = "111111:MAIN_UNTOUCHED_SECRET_AAA"
+            main_token.write_text(f"{main_secret}\n", encoding="utf-8")
+            work_token.write_text("000000:OLD_WORK_SECRET_AAA\n", encoding="utf-8")
+            os.chmod(main_token, 0o600)
+            os.chmod(work_token, 0o600)
+
+            bots_root = root / "bots"
+            _write_bot_toml(bots_root, "main", main_token)
+            _write_bot_toml(bots_root, "work", work_token)
+
+            mock_bridge = root / "mock-bridge-ok"
+            _write_mock_bridge(mock_bridge, 0, "Telegram account: @WorkBot")
+
+            new_work_secret = "555555:NEW_WORK_SECRET_XYZ_987"
+            env = os.environ.copy()
+            env["TELEGRAM_BRIDGE_BIN"] = str(mock_bridge)
+            proc = subprocess.run(
+                [
+                    str(_SCRIPT),
+                    "--bots-root",
+                    str(bots_root),
+                    "--no-restart",
+                    "--from-stdin",
+                ],
+                input=f"work\n{new_work_secret}\n",
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("등록된 봇: main, work", proc.stdout)
+            self.assertIn("대상 봇: work", proc.stdout)
+            self.assertEqual(work_token.read_text(encoding="utf-8"), f"{new_work_secret}\n")
+            self.assertEqual(main_token.read_text(encoding="utf-8"), f"{main_secret}\n")
+            self.assertNotIn(new_work_secret, proc.stdout)
+            self.assertNotIn(new_work_secret, proc.stderr)
+
+    def test_omitted_bot_id_empty_line_defaults_to_main(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tokens_dir = root / "tokens"
+            tokens_dir.mkdir()
+            main_token = tokens_dir / "main"
+            work_token = tokens_dir / "work"
+            work_secret = "999999:WORK_UNTOUCHED_SECRET_AAA"
+            main_token.write_text("111111:OLD_MAIN_SECRET_AAA\n", encoding="utf-8")
+            work_token.write_text(f"{work_secret}\n", encoding="utf-8")
+            os.chmod(main_token, 0o600)
+            os.chmod(work_token, 0o600)
+
+            bots_root = root / "bots"
+            _write_bot_toml(bots_root, "main", main_token)
+            _write_bot_toml(bots_root, "work", work_token)
+
+            mock_bridge = root / "mock-bridge-ok"
+            _write_mock_bridge(mock_bridge, 0, "Telegram account: @MainBot")
+
+            new_main_secret = "666666:NEW_MAIN_DEFAULT_XYZ_123"
+            env = os.environ.copy()
+            env["TELEGRAM_BRIDGE_BIN"] = str(mock_bridge)
+            proc = subprocess.run(
+                [
+                    str(_SCRIPT),
+                    "--bots-root",
+                    str(bots_root),
+                    "--no-restart",
+                    "--from-stdin",
+                ],
+                input=f"\n{new_main_secret}\n",
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("대상 봇: main", proc.stdout)
+            self.assertEqual(main_token.read_text(encoding="utf-8"), f"{new_main_secret}\n")
+            self.assertEqual(work_token.read_text(encoding="utf-8"), f"{work_secret}\n")
+            self.assertNotIn(new_main_secret, proc.stdout)
+            self.assertNotIn(new_main_secret, proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

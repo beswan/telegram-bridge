@@ -21,7 +21,7 @@ validate it against Telegram API (`getMe`), auto-rollback on failure,
 and restart `telegram-bridge@<BOT_ID>.service` when configured.
 
 Arguments:
-  BOT_ID              Bot ID under bots root (default: main)
+  BOT_ID              Bot ID under bots root (if omitted, prompts interactively)
 
 Options:
   --bots-root PATH    Root directory of bot folders (default: /home/user/workspace/telegram-bot)
@@ -70,7 +70,30 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-BOT_ID="${BOT_ID:-main}"
+if [ "$FROM_STDIN" -eq 0 ] && [ ! -t 0 ]; then
+  echo "오류: 터미널 TTY 환경에서 직접 실행해야 안전하게 숨김 입력을 받을 수 있습니다." >&2
+  exit 1
+fi
+
+if [ -z "$BOT_ID" ]; then
+  KNOWN_BOTS="$(python3 -c '
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from telegram_bridge.config import discover_bots
+names = [p.name for p in discover_bots(Path(sys.argv[2]))]
+print(", ".join(names) if names else "(없음)")
+' "$REPO_ROOT" "$BOTS_ROOT")"
+  echo "등록된 봇: $KNOWN_BOTS"
+  if [ "$FROM_STDIN" -eq 1 ]; then
+    IFS= read -r BOT_ID || true
+  else
+    read -rp "대상 봇 이름 입력 (예: main, work / 기본값: main): " BOT_ID
+  fi
+  BOT_ID="${BOT_ID//[[:space:]]/}"
+  BOT_ID="${BOT_ID:-main}"
+fi
+
 if [[ ! "$BOT_ID" =~ ^[A-Za-z0-9_-]{1,32}$ ]]; then
   echo "오류: BOT_ID는 [A-Za-z0-9_-] 1~32자여야 합니다: $BOT_ID" >&2
   exit 2
@@ -103,6 +126,8 @@ TARGET="$(readlink -m "$LINK_PATH")"
 TARGET_DIR="$(dirname "$TARGET")"
 LINK_DIR="$(dirname "$LINK_PATH")"
 
+echo "대상 봇: $BOT_ID (저장 위치: $TARGET)"
+
 TOKEN=""
 TMP=""
 BACKUP=""
@@ -117,10 +142,6 @@ trap cleanup EXIT
 if [ "$FROM_STDIN" -eq 1 ]; then
   IFS= read -r TOKEN || true
 else
-  if [ ! -t 0 ]; then
-    echo "오류: 터미널 TTY 환경에서 직접 실행해야 안전하게 숨김 입력을 받을 수 있습니다." >&2
-    exit 1
-  fi
   read -rsp "[$BOT_ID] 새 Telegram 봇 토큰 입력 (화면에 표시되지 않음): " TOKEN
   echo
 fi

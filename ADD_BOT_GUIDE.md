@@ -1,4 +1,4 @@
-# 타 에이전트용 Telegram 봇 추가 운영 가이드 (`telegram-bridge v0.2.0`)
+# 타 에이전트용 Telegram 봇 추가 운영 가이드 (`telegram-bridge v0.3.0`)
 
 이 문서는 Antigravity, OpenCode, Claude, Codex 등 **다른 AI 에이전트가 `/home/user/workspace/telegram-bot/` 아래에 새로운 텔레그램 봇을 안전하게 추가·검증·기동**하기 위한 표준 런북입니다.
 
@@ -106,10 +106,10 @@ test ! -e /home/user/.config/telegram-bridge/tokens/<bot_id>
 
 ### Step 3. BotFather 토큰 파일 안전 배치 (`chmod 600`)
 
-사람이 직접 터미널에서 안전하게 입력하는 경우(에코 숨김 + 자동 검증 + 자동 롤백) 아래 한 줄 명령을 권장합니다:
+사람이 직접 터미널에서 안전하게 입력하는 경우(봇 이름 우선 선택 + 에코 숨김 + 자동 검증 + 자동 롤백) 아래 명령을 권장합니다(`BOT_ID` 생략 시 등록된 봇 목록을 보여준 뒤 `main`/`work` 등을 먼저 묻습니다):
 
 ```bash
-telegram-set-token <bot_id>
+telegram-set-token          # 또는: telegram-set-token <bot_id>
 ```
 
 에이전트가 전달받은 토큰 파일을 직접 배치할 때는 원문이 명령 이력/로그에 노출되지 않도록 저장하고 해시로 중복 여부만 검사하세요:

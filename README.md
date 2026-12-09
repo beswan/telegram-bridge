@@ -1,4 +1,4 @@
-# telegram-bridge (`v0.2.0`)
+# telegram-bridge (`v0.3.0`)
 
 Agent- and model-independent Telegram bridge daemon using Python 3.14 stdlib only.
 
@@ -64,8 +64,8 @@ telegram-bridge init-bot work --agent agy --model gemini-4-neon-medium --workdir
 telegram-set-token work   # securely reads token without echo, validates via getMe
 systemctl --user enable --now telegram-bridge@work.service
 
-# Rotate an existing bot token (auto-validates, auto-rollbacks on failure, restarts service)
-telegram-set-token        # defaults to `main`
+# Rotate or enter a bot token interactively (prompts for bot ID first, then hidden token)
+telegram-set-token
 ```
 
 ## Chat Commands
