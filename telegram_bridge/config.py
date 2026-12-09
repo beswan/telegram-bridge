@@ -1,10 +1,13 @@
 """Configuration loading and bot discovery for telegram-bridge."""
 
 from dataclasses import dataclass, field
+import os
 from pathlib import Path
 import re
 import tomllib
 from typing import Any
+
+from .security import TokenGuard
 
 BOT_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 DEFAULT_STATE_BASE = Path.home() / ".local" / "state" / "telegram-bridge"
@@ -26,6 +29,14 @@ class AgentConfig:
 
 
 @dataclass(frozen=True)
+class SecurityConfig:
+    """Outbound token protection policy for a bot instance."""
+
+    token_leak_action: str = "block"
+    protect_sibling_tokens: bool = True
+
+
+@dataclass(frozen=True)
 class BotConfig:
     """Top-level configuration for a single isolated Telegram bot instance."""
 
@@ -38,13 +49,15 @@ class BotConfig:
     timeout_seconds: int
     poll_seconds: int
     agent: AgentConfig
+    security: SecurityConfig = field(default_factory=SecurityConfig)
 
 
-def _resolve_path(raw_path: str, base_dir: Path) -> Path:
+def _resolve_path(raw_path: str, base_dir: Path, follow_symlinks: bool = True) -> Path:
     expanded = Path(raw_path).expanduser()
-    if expanded.is_absolute():
-        return expanded.resolve()
-    return (base_dir / expanded).resolve()
+    joined = expanded if expanded.is_absolute() else (base_dir / expanded)
+    if follow_symlinks:
+        return joined.resolve()
+    return Path(os.path.normpath(str(joined)))
 
 
 def _require_non_empty_str(table: dict[str, Any], key: str, section: str) -> str:
@@ -94,7 +107,8 @@ def load_bot_config(bot_dir: Path) -> BotConfig:
     display_name = display_name.strip()
 
     token_raw = _require_non_empty_str(bot_tbl, "token_file", "bot")
-    token_file = _resolve_path(token_raw, resolved_dir)
+    # Preserve symlink path (e.g., tokens/main -> legacy/token) so sibling token scanning works.
+    token_file = _resolve_path(token_raw, resolved_dir, follow_symlinks=False)
 
     workdir_raw = bot_tbl.get("workdir")
     if workdir_raw is None:
@@ -133,12 +147,29 @@ def load_bot_config(bot_dir: Path) -> BotConfig:
     if not isinstance(options_raw, dict):
         raise ConfigError("[agent.options] must be a table")
 
+    sec_raw = raw.get("security", {})
+    if not isinstance(sec_raw, dict):
+        raise ConfigError("[security] must be a table")
+    leak_action = sec_raw.get("token_leak_action", "block")
+    if not isinstance(leak_action, str) or leak_action not in TokenGuard.VALID_ACTIONS:
+        raise ConfigError(
+            f"[security].token_leak_action must be one of {TokenGuard.VALID_ACTIONS}"
+        )
+    protect_siblings = sec_raw.get("protect_sibling_tokens", True)
+    if not isinstance(protect_siblings, bool):
+        raise ConfigError("[security].protect_sibling_tokens must be a boolean")
+
     agent_cfg = AgentConfig(
         name=agent_name,
         default_model=default_model,
         allowed_models=allowed_models,
         model_cache_ttl_seconds=cache_ttl,
         options=dict(options_raw),
+    )
+
+    security_cfg = SecurityConfig(
+        token_leak_action=leak_action,
+        protect_sibling_tokens=protect_siblings,
     )
 
     return BotConfig(
@@ -151,6 +182,7 @@ def load_bot_config(bot_dir: Path) -> BotConfig:
         timeout_seconds=timeout_seconds,
         poll_seconds=poll_seconds,
         agent=agent_cfg,
+        security=security_cfg,
     )
 
 

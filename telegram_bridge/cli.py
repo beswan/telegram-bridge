@@ -11,6 +11,7 @@ from .adapters import available_builtin_adapters, create_adapter
 from .adapters.base import AdapterError
 from .bridge import TelegramBridge
 from .config import BOT_ID_PATTERN, BotConfig, ConfigError, discover_bots, load_bot_config
+from .security import TokenGuard
 from .state import BotStateStore
 from .telegram_api import TelegramAPIError, TelegramClient
 
@@ -37,9 +38,24 @@ def _load_target(args: argparse.Namespace) -> BotConfig:
 def _cmd_run(args: argparse.Namespace) -> int:
     cfg = _load_target(args)
     adapter = create_adapter(cfg.agent.name, cfg.bot_id, cfg.agent.options)
-    client = TelegramClient(cfg.token_file, poll_seconds=cfg.poll_seconds)
+    token_guard = TokenGuard(
+        cfg.token_file,
+        protect_sibling_tokens=cfg.security.protect_sibling_tokens,
+        leak_action=cfg.security.token_leak_action,
+    )
+    client = TelegramClient(
+        cfg.token_file,
+        poll_seconds=cfg.poll_seconds,
+        token_guard=token_guard,
+    )
     state = BotStateStore(cfg.state_dir)
-    bridge = TelegramBridge(config=cfg, client=client, state=state, adapter=adapter)
+    bridge = TelegramBridge(
+        config=cfg,
+        client=client,
+        state=state,
+        adapter=adapter,
+        token_guard=token_guard,
+    )
     bridge.run_forever()
     return 0
 
@@ -94,7 +110,16 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
     tg_info = ""
     if getattr(args, "check_telegram", False) and not any("Token file" in e for e in errors):
-        client = TelegramClient(cfg.token_file, poll_seconds=cfg.poll_seconds)
+        token_guard = TokenGuard(
+            cfg.token_file,
+            protect_sibling_tokens=cfg.security.protect_sibling_tokens,
+            leak_action=cfg.security.token_leak_action,
+        )
+        client = TelegramClient(
+            cfg.token_file,
+            poll_seconds=cfg.poll_seconds,
+            token_guard=token_guard,
+        )
         try:
             me = client.get_me()
             username = me.get("username") or "(no username)"

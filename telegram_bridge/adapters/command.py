@@ -73,6 +73,7 @@ class GenericCommandAdapter(AgentAdapter):
                     text=True,
                     timeout=30,
                     shell=False,
+                    env=self._subprocess_env(),
                 )
             except FileNotFoundError as exc:
                 raise AdapterError(f"명령을 찾을 수 없습니다: {self.models_argv[0]}") from exc
@@ -131,6 +132,7 @@ class GenericCommandAdapter(AgentAdapter):
                 text=True,
                 timeout=timeout,
                 shell=False,
+                env=self._subprocess_env(),
             )
         except FileNotFoundError:
             return AgentResponse(ok=False, text="", error=f"명령을 찾을 수 없습니다: {cmd[0]}")
@@ -162,7 +164,15 @@ class GenericCommandAdapter(AgentAdapter):
         }
         cmd = self._render_argv(self.reset_argv, mapping)
         try:
-            subprocess.run(cmd, cwd=workdir, capture_output=True, text=True, timeout=60, shell=False)
+            subprocess.run(
+                cmd,
+                cwd=workdir,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                shell=False,
+                env=self._subprocess_env(),
+            )
         except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
             pass
 

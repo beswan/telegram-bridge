@@ -1,4 +1,4 @@
-# 타 에이전트용 Telegram 봇 추가 운영 가이드 (`telegram-bridge v0.3.0`)
+# 타 에이전트용 Telegram 봇 추가 운영 가이드 (`telegram-bridge v0.4.0`)
 
 이 문서는 Antigravity, OpenCode, Claude, Codex 등 **다른 AI 에이전트가 `/home/user/workspace/telegram-bot/` 아래에 새로운 텔레그램 봇을 안전하게 추가·검증·기동**하기 위한 표준 런북입니다.
 
@@ -269,6 +269,16 @@ static_models = [
   - `invoke(self, prompt: str, model: str, state: dict[str, Any], workdir: Path, timeout: int) -> AgentResponse`
   - `reset_session(self, state: dict[str, Any], workdir: Path) -> None`
 * 선택 오버라이드: `session_summary(state)`, `resolve_model_alias(raw, models)`, `health_check()`
+
+### E. 토큰 유출 차단 (`[security]`, 기본 활성화)
+
+모든 봇은 기본적으로 아래 설정 없이도 `TokenGuard`가 활성화되어 원문·시크릿·URL인코딩·Base64·Hex·역순·구분자 난독화·Bot API URL 형태의 토큰 출력/오류/로그 및 자식 프로세스 환경변수를 차단합니다:
+
+```toml
+[security]
+token_leak_action = "block"      # "block" (전체 응답 차단, 기본값) 또는 "redact" (마스킹 치환)
+protect_sibling_tokens = true    # 같은 토큰 디렉터리의 다른 봇 토큰도 함께 보호 (기본값)
+```
 
 ---
 

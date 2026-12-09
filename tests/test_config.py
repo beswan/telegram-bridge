@@ -36,6 +36,28 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(cfg.agent.name, "custom")
             self.assertEqual(cfg.agent.default_model, "m1")
             self.assertEqual(cfg.agent.allowed_models, [])
+            self.assertEqual(cfg.security.token_leak_action, "block")
+            self.assertTrue(cfg.security.protect_sibling_tokens)
+
+            # Optional [security] overrides
+            (bot_dir / "bot.toml").write_text(
+                "\n".join(
+                    [
+                        "[bot]",
+                        'token_file = "tokens/bot1.token"',
+                        "[agent]",
+                        'name = "custom"',
+                        'default_model = "m1"',
+                        "[security]",
+                        'token_leak_action = "redact"',
+                        "protect_sibling_tokens = false",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            cfg2 = load_bot_config(bot_dir)
+            self.assertEqual(cfg2.security.token_leak_action, "redact")
+            self.assertFalse(cfg2.security.protect_sibling_tokens)
 
     def test_validation_errors(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -50,9 +72,47 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 load_bot_config(bot_dir)
 
+            # Invalid [security].token_leak_action
+            (bot_dir / "bot.toml").write_text(
+                "\n".join(
+                    [
+                        "[bot]",
+                        'id = "ok"',
+                        'token_file = "/tmp/t"',
+                        "[agent]",
+                        'name = "x"',
+                        'default_model = "m"',
+                        "[security]",
+                        'token_leak_action = "ignore"',
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_bot_config(bot_dir)
+
             # Invalid bot id
             (bot_dir / "bot.toml").write_text(
                 '[bot]\nid = "bad id!"\ntoken_file = "/tmp/t"\n[agent]\nname = "x"\ndefault_model = "m"\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_bot_config(bot_dir)
+
+            # Invalid [security].token_leak_action
+            (bot_dir / "bot.toml").write_text(
+                "\n".join(
+                    [
+                        "[bot]",
+                        'id = "ok"',
+                        'token_file = "/tmp/t"',
+                        "[agent]",
+                        'name = "x"',
+                        'default_model = "m"',
+                        "[security]",
+                        'token_leak_action = "ignore"',
+                    ]
+                ),
                 encoding="utf-8",
             )
             with self.assertRaises(ConfigError):
@@ -76,6 +136,25 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 load_bot_config(bot_dir)
 
+            # Invalid [security].token_leak_action
+            (bot_dir / "bot.toml").write_text(
+                "\n".join(
+                    [
+                        "[bot]",
+                        'id = "ok"',
+                        'token_file = "/tmp/t"',
+                        "[agent]",
+                        'name = "x"',
+                        'default_model = "m"',
+                        "[security]",
+                        'token_leak_action = "ignore"',
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_bot_config(bot_dir)
+
     def test_discover_bots_ignores_template_hidden_and_misc(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -92,7 +171,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_core_modules_have_no_hardcoded_agents(self) -> None:
         pkg_dir = Path(__file__).resolve().parent.parent / "telegram_bridge"
-        for filename in ("config.py", "state.py", "telegram_api.py", "bridge.py", "cli.py"):
+        for filename in ("config.py", "state.py", "telegram_api.py", "security.py", "bridge.py", "cli.py"):
             content = (pkg_dir / filename).read_text(encoding="utf-8").lower()
             self.assertNotIn("opencode", content, f"{filename} must not hardcode opencode")
             self.assertNotIn("agy", content, f"{filename} must not hardcode agy")

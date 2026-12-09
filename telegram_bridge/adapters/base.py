@@ -2,8 +2,15 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+import os
 from pathlib import Path
-from typing import Any
+import re
+from typing import Any, Callable
+
+_FALLBACK_SENSITIVE_ENV_RE = re.compile(
+    r"(?:^|_)(?:TELEGRAM.*TOKEN|BOT_TOKEN)(?:$|_)",
+    re.IGNORECASE,
+)
 
 
 class AdapterError(RuntimeError):
@@ -35,6 +42,18 @@ class AgentAdapter(ABC):
     def __init__(self, bot_id: str, options: dict[str, Any] | None = None) -> None:
         self.bot_id = bot_id
         self.options: dict[str, Any] = dict(options or {})
+        self._env_sanitizer: Callable[[], dict[str, str]] | None = None
+
+    def set_env_sanitizer(self, sanitizer: Callable[[], dict[str, str]]) -> None:
+        """Attach an environment sanitizer called before launching subprocesses."""
+        self._env_sanitizer = sanitizer
+
+    def _subprocess_env(self) -> dict[str, str]:
+        if self._env_sanitizer is not None:
+            return self._env_sanitizer()
+        return {
+            k: v for k, v in os.environ.items() if not _FALLBACK_SENSITIVE_ENV_RE.search(k)
+        }
 
     @abstractmethod
     def list_models(self) -> list[ModelInfo]:

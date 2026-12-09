@@ -1,4 +1,4 @@
-# telegram-bridge (`v0.3.0`)
+# telegram-bridge (`v0.4.0`)
 
 Agent- and model-independent Telegram bridge daemon using Python 3.14 stdlib only.
 
@@ -49,6 +49,10 @@ model_cache_ttl_seconds = 300
 
 [agent.options]
 dangerously_skip_permissions = true
+
+[security]
+token_leak_action = "block"      # "block" (default) or "redact"
+protect_sibling_tokens = true    # also guard sibling bot tokens in the same dir
 ```
 
 ## CLI & Systemd Commands

@@ -47,6 +47,7 @@ class AgyAdapter(AgentAdapter):
                 capture_output=True,
                 text=True,
                 timeout=30,
+                env=self._subprocess_env(),
             )
         except FileNotFoundError as exc:
             raise AdapterError(f"{self.binary} CLI를 찾을 수 없습니다.") from exc
@@ -115,6 +116,7 @@ class AgyAdapter(AgentAdapter):
                 capture_output=True,
                 text=True,
                 timeout=60,
+                env=self._subprocess_env(),
             )
         except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
             return True
@@ -147,6 +149,7 @@ class AgyAdapter(AgentAdapter):
             capture_output=True,
             text=True,
             timeout=timeout,
+            env=self._subprocess_env(),
         )
         obj: dict[str, Any] | None = None
         for line in reversed(proc.stdout.splitlines()):

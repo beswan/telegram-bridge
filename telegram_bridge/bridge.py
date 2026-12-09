@@ -7,12 +7,14 @@ from typing import Any, Callable
 
 from .adapters.base import AdapterError, AgentAdapter, ModelInfo
 from .config import BotConfig
+from .security import TokenGuard
 from .state import BotStateStore
 from .telegram_api import TelegramAPIError, TelegramClient
 
 
-def _log(msg: str) -> None:
-    print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {msg}", file=sys.stderr, flush=True)
+def _log(msg: str, guard: TokenGuard | None = None) -> None:
+    safe_msg = guard.redact(msg)[0] if guard is not None else msg
+    print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {safe_msg}", file=sys.stderr, flush=True)
 
 
 def _split_command(text: str) -> tuple[str, str]:
@@ -34,6 +36,7 @@ class TelegramBridge:
         adapter: AgentAdapter,
         clock_fn: Callable[[], float] = time.monotonic,
         sleep_fn: Callable[[float], None] = time.sleep,
+        token_guard: TokenGuard | None = None,
     ) -> None:
         self.config = config
         self.client = client
@@ -44,6 +47,23 @@ class TelegramBridge:
         self._stop = False
         self._cached_models: list[ModelInfo] = []
         self._models_fetched_at: float = 0.0
+        self._token_guard = token_guard or TokenGuard(
+            config.token_file,
+            protect_sibling_tokens=config.security.protect_sibling_tokens,
+            leak_action=config.security.token_leak_action,
+        )
+        self.adapter.set_env_sanitizer(self._token_guard.sanitized_env)
+
+    def _safe_log(self, msg: str) -> None:
+        _log(msg, self._token_guard)
+
+    def _safe_send(self, chat_id: int, text: str) -> None:
+        safe_text, leaked = self._token_guard.protect_outgoing(text)
+        if leaked:
+            self._safe_log(
+                f"[{self.config.bot_id}] blocked/redacted potential token leak in outgoing reply"
+            )
+        self.client.send_message(chat_id, safe_text)
 
     def request_stop(self) -> None:
         """Signal the polling loop to exit cleanly after the current step."""
@@ -86,7 +106,7 @@ class TelegramBridge:
         if owner is None:
             self.state.set_owner_chat_id(chat_id)
             active_model = self.reconcile_startup()
-            self.client.send_message(
+            self._safe_send(
                 chat_id,
                 "\n".join(
                     [
@@ -98,23 +118,23 @@ class TelegramBridge:
                     ]
                 ),
             )
-            _log(f"[{self.config.bot_id}] owner registered")
+            self._safe_log(f"[{self.config.bot_id}] owner registered")
             return
 
         if owner == chat_id:
-            self.client.send_message(
+            self._safe_send(
                 chat_id,
                 f"이미 등록된 소유자입니다 ({self.config.name}). /help 로 명령어를 확인할 수 있습니다.",
             )
             return
 
-        _log(f"[{self.config.bot_id}] ignored unauthorized /start attempt")
+        self._safe_log(f"[{self.config.bot_id}] ignored unauthorized /start attempt")
 
     def _handle_status(self, chat_id: int) -> None:
         active_model = self._active_model()
         adapter_state = self.state.get_adapter_state()
         summary = self.adapter.session_summary(adapter_state)
-        self.client.send_message(
+        self._safe_send(
             chat_id,
             "\n".join(
                 [
@@ -131,12 +151,12 @@ class TelegramBridge:
         try:
             models = self.get_available_models(force_refresh=True)
         except AdapterError as exc:
-            self.client.send_message(chat_id, f"모델 목록을 조회하지 못했습니다: {exc}")
+            self._safe_send(chat_id, f"모델 목록을 조회하지 못했습니다: {exc}")
             return
 
         active_model = self._active_model()
         if not models:
-            self.client.send_message(
+            self._safe_send(
                 chat_id,
                 f"에이전트 {self.config.agent.name} 에서 선택 가능한 모델이 없습니다.",
             )
@@ -154,17 +174,17 @@ class TelegramBridge:
             else:
                 lines.append(f"{idx}. {m.id}{marker}")
         lines.extend(["", "변경: /model <모델ID 또는 번호>"])
-        self.client.send_message(chat_id, "\n".join(lines))
+        self._safe_send(chat_id, "\n".join(lines))
 
     def _handle_model_select(self, chat_id: int, arg: str) -> None:
         try:
             models = self.get_available_models(force_refresh=True)
         except AdapterError as exc:
-            self.client.send_message(chat_id, f"모델 목록을 조회하지 못했습니다: {exc}")
+            self._safe_send(chat_id, f"모델 목록을 조회하지 못했습니다: {exc}")
             return
 
         if not models:
-            self.client.send_message(
+            self._safe_send(
                 chat_id,
                 f"에이전트 {self.config.agent.name} 에 선택 가능한 모델이 없습니다.",
             )
@@ -178,7 +198,7 @@ class TelegramBridge:
             if 1 <= idx <= len(models):
                 selected = models[idx - 1].id
             else:
-                self.client.send_message(
+                self._safe_send(
                     chat_id,
                     f"유효하지 않은 번호입니다: {arg} (허용 범위: 1~{len(models)}). /models 로 목록을 확인하세요.",
                 )
@@ -188,7 +208,7 @@ class TelegramBridge:
             if candidate in available_ids:
                 selected = candidate
             else:
-                self.client.send_message(
+                self._safe_send(
                     chat_id,
                     "\n".join(
                         [
@@ -202,7 +222,7 @@ class TelegramBridge:
 
         self.state.set_model(selected)
         note = f" (입력: {arg})" if arg != selected else ""
-        self.client.send_message(
+        self._safe_send(
             chat_id,
             f"모델 변경 완료: {selected}{note}\n에이전트: {self.config.agent.name}",
         )
@@ -211,13 +231,13 @@ class TelegramBridge:
         adapter_state = self.state.get_adapter_state()
         self.adapter.reset_session(adapter_state, self.config.workdir)
         self.state.set_adapter_state(adapter_state)
-        self.client.send_message(
+        self._safe_send(
             chat_id,
             "새 대화를 시작합니다. 다음 메시지부터 깨끗한 컨텍스트로 작동합니다.",
         )
 
     def _handle_agent_rejected(self, chat_id: int) -> None:
-        self.client.send_message(
+        self._safe_send(
             chat_id,
             "\n".join(
                 [
@@ -228,7 +248,7 @@ class TelegramBridge:
         )
 
     def _handle_help(self, chat_id: int) -> None:
-        self.client.send_message(
+        self._safe_send(
             chat_id,
             "\n".join(
                 [
@@ -250,7 +270,7 @@ class TelegramBridge:
 
         owner = self.state.get_owner_chat_id()
         if owner is None or chat_id != owner:
-            _log(f"[{self.config.bot_id}] ignored unauthorized command {cmd}")
+            self._safe_log(f"[{self.config.bot_id}] ignored unauthorized command {cmd}")
             return
 
         if cmd == "/status":
@@ -269,7 +289,7 @@ class TelegramBridge:
         elif cmd == "/help":
             self._handle_help(chat_id)
         else:
-            self.client.send_message(
+            self._safe_send(
                 chat_id,
                 "알 수 없는 명령입니다. /status /models /model /new /help 만 지원합니다.",
             )
@@ -277,14 +297,14 @@ class TelegramBridge:
     def _handle_prompt(self, chat_id: int, text: str) -> None:
         owner = self.state.get_owner_chat_id()
         if owner is None:
-            _log(f"[{self.config.bot_id}] prompt received before /start registration")
-            self.client.send_message(chat_id, "먼저 /start 로 소유자를 등록해주세요.")
+            self._safe_log(f"[{self.config.bot_id}] prompt received before /start registration")
+            self._safe_send(chat_id, "먼저 /start 로 소유자를 등록해주세요.")
             return
         if chat_id != owner:
-            _log(f"[{self.config.bot_id}] ignored unauthorized message")
+            self._safe_log(f"[{self.config.bot_id}] ignored unauthorized message")
             return
 
-        self.client.send_message(chat_id, "처리 중...")
+        self._safe_send(chat_id, "처리 중...")
         active_model = self._active_model()
         adapter_state = self.state.get_adapter_state()
         try:
@@ -297,16 +317,16 @@ class TelegramBridge:
             )
         except Exception as exc:
             self.state.set_adapter_state(adapter_state)
-            _log(f"[{self.config.bot_id}] adapter invoke unexpected error: {type(exc).__name__}")
-            self.client.send_message(chat_id, f"오류: 에이전트 실행 중 예외가 발생했습니다 ({type(exc).__name__}).")
+            self._safe_log(f"[{self.config.bot_id}] adapter invoke unexpected error: {type(exc).__name__}")
+            self._safe_send(chat_id, f"오류: 에이전트 실행 중 예외가 발생했습니다 ({type(exc).__name__}).")
             return
 
         self.state.set_adapter_state(adapter_state)
         if not response.ok:
-            self.client.send_message(chat_id, f"오류: {response.error or '에이전트 실행 실패'}")
+            self._safe_send(chat_id, f"오류: {response.error or '에이전트 실행 실패'}")
             return
 
-        self.client.send_message(chat_id, response.text or "(응답 없음)")
+        self._safe_send(chat_id, response.text or "(응답 없음)")
 
     def handle_update(self, update: dict[str, Any]) -> None:
         """Process a single Telegram update dictionary."""
@@ -326,7 +346,7 @@ class TelegramBridge:
 
     def _install_signal_handlers(self) -> None:
         def _on_signal(signum: int, _frame: Any) -> None:
-            _log(f"[{self.config.bot_id}] received signal {signum}, stopping cleanly")
+            self._safe_log(f"[{self.config.bot_id}] received signal {signum}, stopping cleanly")
             self._stop = True
 
         signal.signal(signal.SIGTERM, _on_signal)
@@ -337,7 +357,7 @@ class TelegramBridge:
         active_model = self.reconcile_startup()
         offset = self.state.get_offset()
         owner_registered = self.state.get_owner_chat_id() is not None
-        _log(
+        self._safe_log(
             f"[{self.config.bot_id}] bridge started "
             f"(agent={self.config.agent.name}, model={active_model}, "
             f"owner_registered={owner_registered})"
@@ -348,7 +368,7 @@ class TelegramBridge:
             try:
                 updates = self.client.get_updates(offset)
             except TelegramAPIError as exc:
-                _log(f"[{self.config.bot_id}] getUpdates error: {exc}")
+                self._safe_log(f"[{self.config.bot_id}] getUpdates error: {exc}")
                 self._sleep(10)
                 continue
 
@@ -362,4 +382,4 @@ class TelegramBridge:
                 try:
                     self.handle_update(update)
                 except Exception as exc:
-                    _log(f"[{self.config.bot_id}] unhandled update error: {type(exc).__name__}: {exc}")
+                    self._safe_log(f"[{self.config.bot_id}] unhandled update error: {type(exc).__name__}: {exc}")

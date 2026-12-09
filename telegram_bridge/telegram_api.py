@@ -8,6 +8,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
+from .security import TokenGuard
+
 
 class TelegramAPIError(RuntimeError):
     """Raised when a Telegram Bot API call fails, without leaking tokens or URLs."""
@@ -47,10 +49,16 @@ class TelegramClient:
         token_file: Path,
         poll_seconds: int = 50,
         sleep_fn: Callable[[float], None] = time.sleep,
+        token_guard: TokenGuard | None = None,
     ) -> None:
         self.token_file = token_file
         self.poll_seconds = poll_seconds
         self._sleep = sleep_fn
+        self._token_guard = token_guard or TokenGuard(token_file)
+
+    def _safe_error_text(self, text: str) -> str:
+        sanitized, _ = self._token_guard.redact(text)
+        return sanitized
 
     def _read_token(self) -> str:
         try:
@@ -85,10 +93,10 @@ class TelegramClient:
                 raw = resp.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             detail = self._extract_http_error_description(exc)
-            suffix = f": {detail}" if detail else f" ({exc.reason})"
+            suffix = f": {self._safe_error_text(detail)}" if detail else f" ({exc.reason})"
             raise TelegramAPIError(f"{method} HTTP {exc.code}{suffix}") from None
         except urllib.error.URLError as exc:
-            raise TelegramAPIError(f"{method} network error: {exc.reason}") from None
+            raise TelegramAPIError(f"{method} network error: {self._safe_error_text(str(exc.reason))}") from None
         except (TimeoutError, OSError) as exc:
             raise TelegramAPIError(f"{method} transport error: {type(exc).__name__}") from None
 
@@ -100,7 +108,7 @@ class TelegramClient:
         if not isinstance(data, dict) or not data.get("ok"):
             code = data.get("error_code") if isinstance(data, dict) else "?"
             desc = data.get("description") if isinstance(data, dict) else "unknown error"
-            raise TelegramAPIError(f"{method} API error {code}: {desc}")
+            raise TelegramAPIError(f"{method} API error {code}: {self._safe_error_text(str(desc))}")
         return data
 
     @staticmethod
@@ -129,13 +137,27 @@ class TelegramClient:
         return result if isinstance(result, list) else []
 
     def send_message(self, chat_id: int, text: str) -> None:
-        chunks = split_message(text, limit=4000) or ["(빈 응답)"]
+        safe_text, leaked = self._token_guard.protect_outgoing(text)
+        if leaked:
+            print(
+                f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Security guard intercepted potential bot token leak before sendMessage",
+                file=sys.stderr,
+                flush=True,
+            )
+        chunks = split_message(safe_text, limit=4000) or ["(빈 응답)"]
         for chunk in chunks:
+            final_chunk, chunk_leaked = self._token_guard.protect_outgoing(chunk)
+            if chunk_leaked:
+                print(
+                    f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Security guard intercepted token in chunk before sendMessage",
+                    file=sys.stderr,
+                    flush=True,
+                )
             for attempt in range(3):
                 try:
                     self.call(
                         "sendMessage",
-                        {"chat_id": chat_id, "text": chunk},
+                        {"chat_id": chat_id, "text": final_chunk},
                         timeout=30,
                     )
                     break
